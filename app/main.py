@@ -1846,7 +1846,12 @@ async def execute_task_workflow(task_id: int, db: Session):
             try:
                 review = await director.review_report(
                     task_title=task.title,
-                    task_description=task.description,
+                    task_description="\\n".join(
+                        part for part in (
+                            root_task.description,
+                            task.description,
+                        ) if part
+                    ),
                     instructions=assignment.instructions,
                     report=assignment.result or "",
                 )
