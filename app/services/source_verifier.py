@@ -19,6 +19,34 @@ def extract_urls(text: str | None) -> list[str]:
     return found[:10]
 
 
+def check_required_report_elements(
+    task_title: str | None,
+    task_description: str | None,
+    instructions: str | None,
+    report: str | None,
+) -> list[str]:
+    """Enforce explicit, mechanically checkable requirements from the task."""
+    request_text = " ".join(
+        part or "" for part in (task_title, task_description, instructions)
+    ).casefold()
+    report_text = report or ""
+    issues = []
+
+    requires_direct_url = (
+        ("прям" in request_text and "ссыл" in request_text)
+        or "прямой url" in request_text
+        or "direct link" in request_text
+        or "direct url" in request_text
+    )
+    if requires_direct_url and not extract_urls(report_text):
+        issues.append(
+            "В задании прямо потребованы прямые ссылки на источники, "
+            "но в отчёте нет ни одного URL (http:// или https://)."
+        )
+
+    return issues
+
+
 def _url_key(url: str) -> str:
     """Normalize harmless URL differences for provenance matching."""
     try:
