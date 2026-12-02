@@ -119,9 +119,10 @@ def test_analyst_search_queries_prioritize_related_reports_and_remove_urls():
     )
 
     assert len(queries) == 2
-    assert "улучшение обзора" in queries[0]
-    assert "https://" not in queries[0]
-    assert "три исходные публикации" in queries[1]
+    assert "стоматологических ретракторов" in queries[0]
+    assert "научные исследования" in queries[0]
+    assert "dental retractor" in queries[1]
+    assert "https://" not in " ".join(queries)
 
 
 
