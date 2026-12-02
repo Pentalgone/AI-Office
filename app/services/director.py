@@ -2,6 +2,7 @@ import json
 import re
 
 from app.llm.manager import create_llm_manager
+from app.services.source_verifier import check_required_report_elements
 
 
 class AIDirector:
@@ -173,6 +174,22 @@ class AIDirector:
     ) -> dict:
         if not isinstance(report, str) or not report.strip():
             raise ValueError("Нельзя проверить пустой отчёт.")
+
+        requirement_issues = check_required_report_elements(
+            task_title=task_title,
+            task_description=task_description,
+            instructions=instructions,
+            report=report,
+        )
+        if requirement_issues:
+            return {
+                "decision": "request_changes",
+                "feedback": (
+                    "Обязательная проверка требований не пройдена:\\n- "
+                    + "\\n- ".join(requirement_issues)
+                    + "\\nДобавь недостающие элементы и отправь отчёт повторно."
+                ),
+            }
 
         prompt = f"""
 Ты — AI-Директор компании AI-Office и принимаешь работу сотрудника.
