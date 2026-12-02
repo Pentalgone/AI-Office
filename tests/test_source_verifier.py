@@ -137,3 +137,43 @@ def test_analyst_model_policy_refusal_is_rejected_as_execution_failure():
 
     with pytest.raises(ValueError, match="отказ модели"):
         AgentExecutor._validate_result(refusal, "analyst")
+
+
+def test_explicit_direct_link_requirement_blocks_report_without_urls():
+    from app.services.source_verifier import check_required_report_elements
+
+    issues = check_required_report_elements(
+        task_title="Исследование научных публикаций",
+        task_description="Для каждой публикации предоставить прямую ссылку.",
+        instructions=None,
+        report="Найдены три публикации. Названия и выводы перечислены.",
+    )
+
+    assert len(issues) == 1
+    assert "нет ни одного URL" in issues[0]
+
+
+def test_explicit_direct_link_requirement_passes_when_report_contains_url():
+    from app.services.source_verifier import check_required_report_elements
+
+    issues = check_required_report_elements(
+        task_title="Исследование научных публикаций",
+        task_description="Для каждой публикации предоставить прямую ссылку.",
+        instructions=None,
+        report="Публикация: https://example.org/paper",
+    )
+
+    assert issues == []
+
+
+def test_direct_link_gate_does_not_apply_when_links_were_not_requested():
+    from app.services.source_verifier import check_required_report_elements
+
+    issues = check_required_report_elements(
+        task_title="Подготовить краткую сводку",
+        task_description="Составить краткий обзор темы.",
+        instructions=None,
+        report="Готовая сводка без URL.",
+    )
+
+    assert issues == []
