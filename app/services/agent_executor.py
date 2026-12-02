@@ -144,13 +144,13 @@ class AgentExecutor:
             part for part in (task_title, task_description, instructions, related_reports)
             if part
         )
-        source_text = re.sub(r"https?://\\S+", " ", source_text, flags=re.IGNORECASE)
-        source_text = re.sub(r"\\s+", " ", source_text)
+        source_text = re.sub(r"https?://\S+", " ", source_text, flags=re.IGNORECASE)
+        source_text = re.sub(r"\s+", " ", source_text)
 
         queries = []
         # Preserve the actual subject even when the assignment title is generic.
         subject_match = re.search(
-            r"(стоматолог\\w*\\s+ретрактор\\w*)",
+            r"(стоматолог\w*\s+ретрактор\w*)",
             source_text,
             flags=re.IGNORECASE,
         )
@@ -184,7 +184,7 @@ class AgentExecutor:
 
         unique = []
         for query in queries:
-            query = re.sub(r"\\s+", " ", query).strip()
+            query = re.sub(r"\s+", " ", query).strip()
             if query and query.casefold() not in {item.casefold() for item in unique}:
                 unique.append(query)
         return unique[:2]
