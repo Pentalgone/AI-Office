@@ -1105,7 +1105,7 @@ def process_assignment_review(
         parent_task = db.get(Task, task.parent_task_id) if task and task.parent_task_id else None
         requirement_issues = check_required_report_elements(
             task_title=task.title if task else None,
-            task_description="\\n".join(
+            task_description="\n".join(
                 part for part in (
                     task.description if task else None,
                     parent_task.description if parent_task else None,
