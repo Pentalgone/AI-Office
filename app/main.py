@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.services.agent_executor import AgentExecutor
 from app.services.web_search import search_web
 from app.services.director import AIDirector
+from app.services.source_verifier import check_required_report_elements
 from sqlalchemy.orm import Session
 
 from app.db.database import SessionLocal, initialize_database
@@ -1098,6 +1099,29 @@ def process_assignment_review(
 
     if decision == "approve" and not assignment.result:
         raise HTTPException(status_code=400, detail="Нельзя принять пустой отчёт")
+
+    if decision == "approve":
+        task = db.get(Task, assignment.task_id)
+        parent_task = db.get(Task, task.parent_task_id) if task and task.parent_task_id else None
+        requirement_issues = check_required_report_elements(
+            task_title=task.title if task else None,
+            task_description="\\n".join(
+                part for part in (
+                    task.description if task else None,
+                    parent_task.description if parent_task else None,
+                ) if part
+            ),
+            instructions=assignment.instructions,
+            report=assignment.result,
+        )
+        if requirement_issues:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "Отчёт не может быть принят: обязательные требования не выполнены.",
+                    "issues": requirement_issues,
+                },
+            )
 
     if decision == "request_changes":
         if not feedback or not feedback.strip():
