@@ -272,4 +272,18 @@ class AIDirector:
         response = await self.llm.chat(agent_role="director", message=prompt)
         if not isinstance(response, str) or not response.strip():
             raise ValueError("AI-Директор не сформировал итоговый отчёт.")
-        return response.strip()
+
+        final_report = response.strip()
+        requirement_issues = check_required_report_elements(
+            task_title=task_title,
+            task_description=task_description,
+            instructions=None,
+            report=final_report,
+        )
+        if requirement_issues:
+            raise ValueError(
+                "Итоговый отчёт не прошёл обязательную проверку требований: "
+                + "; ".join(requirement_issues)
+            )
+
+        return final_report
