@@ -34,3 +34,44 @@ def test_parse_json_response_accepts_fenced_json():
         'Ответ:\n```json\n{"decision":"approve","feedback":"Готово"}\n```'
     )
     assert result == {"decision": "approve", "feedback": "Готово"}
+
+
+def test_final_report_rejects_missing_explicit_direct_links():
+    import asyncio
+
+    class FakeLLM:
+        async def chat(self, agent_role, message):
+            return "В итоговом документе перечислены источники без URL."
+
+    director = AIDirector()
+    director.llm = FakeLLM()
+
+    with pytest.raises(ValueError, match="обязательную проверку требований"):
+        asyncio.run(
+            director.create_final_report(
+                task_title="Обзор научных публикаций",
+                task_description="Для каждой публикации предоставить прямую ссылку.",
+                reports=[{"result": "Источник: статья 2024 года"}],
+            )
+        )
+
+
+def test_final_report_keeps_explicit_direct_link_requirement():
+    import asyncio
+
+    class FakeLLM:
+        async def chat(self, agent_role, message):
+            return "Источник: статья 2024 года https://example.org/article"
+
+    director = AIDirector()
+    director.llm = FakeLLM()
+
+    result = asyncio.run(
+        director.create_final_report(
+            task_title="Обзор научных публикаций",
+            task_description="Для каждой публикации предоставить прямую ссылку.",
+            reports=[{"result": "Источник: статья 2024 года https://example.org/article"}],
+        )
+    )
+
+    assert "https://example.org/article" in result
