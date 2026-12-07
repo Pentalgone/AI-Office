@@ -106,3 +106,53 @@ JARVIS не должен самостоятельно менять статус�
 - Не открываем API AI Office в интернет.
 - Не добавляем несколько офисов до проверки одного сквозного сценария.
 - Не разрешаем JARVIS самостоятельно менять код или сливать изменения без тестов и согласования пользователя.
+
+
+## 9. Уточнение по внутренней архитектуре JARVIS
+
+Проверен исходный код JARVIS (репозиторий RustamovAkrom/JARVIS, ветка main на момент аудита).
+
+В JARVIS существуют два разных механизма Connected Apps:
+
+- MCP-клиент для подключения к внешним MCP-серверам по STDIO / Streamable HTTP / SSE.
+- Native Connected Apps для прямых вызовов API сторонних сервисов через собственные адаптеры.
+
+HTTP transport в MCP runtime — это именно MCP Streamable HTTP, а не универсальный REST-клиент. Поэтому подключение FastAPI AI Office к нему напрямую не сработает.
+
+**Решение: реализовать AI Office как Native Connected App в JARVIS.** Это наиболее прямой и безопасный путь: он не требует добавлять отдельный MCP-сервер в AI Office и позволяет использовать штатную валидацию JSON Schema, хранение credentials, политику подтверждений и журнал Connected Apps.
+
+### Предполагаемые точки расширения JARVIS
+
+По изученному коду:
+- `core/connected_apps/native.py` — контракт NativeAppAdapter, NativeTool и NativeAppDescriptor.
+- `core/connected_apps/service.py` — регистрация встроенных native adapters и lifecycle подключений.
+- `core/connected_apps/adapters/` — каталог реализаций адаптеров.
+- `core/connected_apps/agent.py` — обнаружение инструментов, проверка схемы и guarded execution.
+- `core/connected_apps/store.py` — хранение connection metadata и credentials.
+
+Предполагаемая реализация:
+- новый модуль `core/connected_apps/adapters/ai_office/`;
+- класс `AIOfficeAdapter`;
+- регистрация адаптера в ConnectedAppsService;
+- отдельные тесты на HTTP-клиент, схемы инструментов, политику подтверждений, ошибки и отсутствие утечки секретов.
+
+### Набор инструментов первой версии
+
+**Операции с подтверждением пользователя:**
+- `ai_office_submit_task` — создать задачу через POST /ai/tasks/execute;
+- `ai_office_start_run` — поставить рабочий цикл в очередь через POST /ai/tasks/{task_id}/run.
+
+**Операции чтения:**
+- `ai_office_health` — проверить GET /health;
+- `ai_office_get_run` — получить GET /ai/runs/{run_id};
+- `ai_office_get_task` — получить GET /tasks/{task_id};
+- `ai_office_get_events` — получить GET /tasks/{task_id}/events;
+- `ai_office_get_children` — получить GET /tasks/{task_id}/children.
+
+Операции чтения должны быть строго read-only. Создание задачи и запуск помечаются как изменяющие состояние и требуют подтверждения. Отмена, изменение задач, назначений и сообщений в первую версию не включаются.
+
+### Существенное техническое ограничение
+
+Native Connected Apps JARVIS регистрируются в коде приложения. Поэтому полноценное добавление адаптера потребует отдельного изменения файлов JARVIS и его тестов. Нельзя считать, что одного URL AI Office или настройки MCP endpoint будет достаточно.
+
+До получения доступа к локальной копии JARVIS или согласованного рабочего репозитория не изменять исходный репозиторий автора JARVIS. Сначала подготовить адаптер и тесты в отдельной рабочей копии/ветке, затем установить и проверить локально.
