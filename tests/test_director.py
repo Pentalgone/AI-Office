@@ -43,7 +43,9 @@ def test_final_report_rejects_missing_explicit_direct_links():
         async def chat(self, agent_role, message):
             return "В итоговом документе перечислены источники без URL."
 
-    director = AIDirector()
+    # Не вызываем __init__: тест использует FakeLLM и не должен требовать
+    # реальный GigaChat API key.
+    director = AIDirector.__new__(AIDirector)
     director.llm = FakeLLM()
 
     with pytest.raises(ValueError, match="обязательную проверку требований"):
@@ -63,7 +65,9 @@ def test_final_report_keeps_explicit_direct_link_requirement():
         async def chat(self, agent_role, message):
             return "Источник: статья 2024 года https://example.org/article"
 
-    director = AIDirector()
+    # Не вызываем __init__: тест использует FakeLLM и не должен требовать
+    # реальный GigaChat API key.
+    director = AIDirector.__new__(AIDirector)
     director.llm = FakeLLM()
 
     result = asyncio.run(

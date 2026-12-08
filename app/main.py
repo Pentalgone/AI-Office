@@ -84,9 +84,15 @@ def sync_agent_status(db: Session, agent_id: int):
     if not agent or agent.status == "offline":
         return
 
-    # Сотрудник считается занятым только пока реально выполняет назначение.
-    # pending ожидает запуска, submitted ожидает проверки, revision_requested — доработки.
-    active_statuses = ["in_progress"]
+    # Статус сотрудника должен совпадать с правилами диспетчера:
+    # pending резервирует сотрудника до запуска, submitted — до проверки,
+    # revision_requested — до начала доработки.
+    active_statuses = [
+        "pending",
+        "in_progress",
+        "submitted",
+        "revision_requested",
+    ]
 
     active_assignments = (
         db.query(TaskAssignment)
