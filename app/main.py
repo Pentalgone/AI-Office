@@ -692,14 +692,7 @@ def create_agent(agent_data: AgentCreate, db: Session = Depends(get_db)):
 
 @app.get("/agents", response_model=list[AgentResponse])
 def get_agents(db: Session = Depends(get_db)):
-    agents = db.query(Agent).order_by(Agent.id).all()
-
-    # Исправляем устаревшие статусы при чтении списка сотрудников.
-    for agent in agents:
-        sync_agent_status(db, agent.id)
-
-    db.commit()
-    return agents
+    return db.query(Agent).order_by(Agent.id).all()
 
 
 @app.get("/agents/{agent_id}", response_model=AgentResponse)
