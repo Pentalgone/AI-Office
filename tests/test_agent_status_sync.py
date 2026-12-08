@@ -2,6 +2,7 @@ import pytest
 
 from app.db.models import Agent, TaskAssignment
 from app.main import sync_agent_status
+from app.services.dispatcher import mark_agent_working
 
 
 class FakeQuery:
@@ -78,5 +79,42 @@ def test_sync_agent_status_preserves_offline_agent():
     agent = Agent(id=4, name="Developer", role="Developer", status="offline")
 
     sync_agent_status(FakeDB(agent, []), agent.id)
+
+    assert agent.status == "offline"
+
+
+
+class FakeAgentQuery:
+    def __init__(self, agent):
+        self.agent = agent
+
+    def filter(self, *conditions):
+        return self
+
+    def first(self):
+        return self.agent
+
+
+class FakeAgentDB:
+    def __init__(self, agent):
+        self.agent = agent
+
+    def query(self, model):
+        assert model is Agent
+        return FakeAgentQuery(self.agent)
+
+
+def test_mark_agent_working_reserves_agent_immediately():
+    agent = Agent(id=5, name="Tester", role="Tester", status="idle")
+
+    mark_agent_working(FakeAgentDB(agent), agent.id)
+
+    assert agent.status == "working"
+
+
+def test_mark_agent_working_preserves_offline_agent():
+    agent = Agent(id=6, name="Developer", role="Developer", status="offline")
+
+    mark_agent_working(FakeAgentDB(agent), agent.id)
 
     assert agent.status == "offline"
