@@ -72,3 +72,15 @@ def test_tester_role_reads_github_checks_when_pr_is_provided(monkeypatch):
 
     assert result == "CI checks passed."
     assert captured["number"] == 42
+
+
+
+def test_secretary_missing_data_marker_is_rejected_as_failed_result():
+    import pytest
+
+    with pytest.raises(ValueError, match="не получил обязательные фактические данные"):
+        AgentExecutor._validate_result(
+            "СТАТУС: НЕДОСТАТОЧНО ДАННЫХ\n"
+            "Недостающие данные: фактический реестр сотрудников.",
+            "secretary",
+        )
