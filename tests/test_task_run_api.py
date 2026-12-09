@@ -180,6 +180,7 @@ def test_workflow_retries_only_failed_and_revision_assignments(monkeypatch):
         root_id = root.id
         completed_id = assignments[0].id
         retry_ids = {assignments[1].id, assignments[2].id}
+        assignment_ids = [item.id for item in assignments]
 
         class FakeDirector:
             async def review_report(self, **kwargs):
