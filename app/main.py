@@ -78,6 +78,32 @@ def get_db():
         db.close()
 
 
+def build_agent_registry_context(db: Session) -> str:
+    """Return factual employee and capability data for internal secretary tasks."""
+    agents = db.query(Agent).order_by(Agent.id.asc()).all()
+    capabilities = (
+        db.query(AgentCapability)
+        .order_by(AgentCapability.agent_id.asc(), AgentCapability.id.asc())
+        .all()
+    )
+    skills_by_agent = {}
+    for capability in capabilities:
+        skills_by_agent.setdefault(capability.agent_id, []).append(
+            f"{capability.skill_name} ({capability.skill_code}, "
+            f"уровень {capability.level})"
+        )
+
+    lines = ["ФАКТИЧЕСКИЙ РЕЕСТР СОТРУДНИКОВ AI-OFFICE:"]
+    for agent in agents:
+        skills = skills_by_agent.get(agent.id, [])
+        lines.append(
+            f"- ID {agent.id}: {agent.name}; роль: {agent.role}; "
+            f"статус: {agent.status}; компетенции: "
+            + (", ".join(skills) if skills else "не зарегистрированы")
+        )
+    return "\n".join(lines)
+
+
 def sync_agent_status(db: Session, agent_id: int):
     agent = db.query(Agent).filter(Agent.id == agent_id).first()
 
@@ -1676,6 +1702,30 @@ async def execute_assignment(assignment_id: int, db: Session = Depends(get_db)):
             )
 
         related_reports = related_reports[:15000]
+
+        secretary_data_terms = (
+            "сотрудник",
+            "сотрудников",
+            "агент",
+            "агентов",
+            "персонал",
+            "штат",
+            "компетенц",
+            "навык",
+            "employee",
+            "staff",
+            "agent roster",
+        )
+        assignment_context = " ".join(
+            part for part in (task.title, task.description, instructions) if part
+        ).casefold()
+        if (
+            agent.role.strip().casefold() == "secretary"
+            and any(term in assignment_context for term in secretary_data_terms)
+        ):
+            related_reports += (
+                "\n\n" + build_agent_registry_context(db)
+            )
 
         executor = AgentExecutor()
 
