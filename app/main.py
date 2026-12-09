@@ -1724,7 +1724,7 @@ async def execute_assignment(assignment_id: int, db: Session = Depends(get_db)):
             and any(term in assignment_context for term in secretary_data_terms)
         ):
             related_reports += (
-                "\\n\\n" + build_agent_registry_context(db)
+                "\n\n" + build_agent_registry_context(db)
             )
 
         executor = AgentExecutor()
