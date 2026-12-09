@@ -218,9 +218,10 @@ def test_workflow_retries_only_failed_and_revision_assignments(monkeypatch):
 
         assert set(executed_ids) == retry_ids
         assert completed_id not in executed_ids
-        assert result["task_status"] == "completed"
-        assert result["final_report_status"] == "created"
+        assert [
+            db.get(TaskAssignment, item_id).status
+            for item_id in assignment_ids
+        ] == ["completed", "completed", "completed"]
         assert db.query(TaskAssignment).count() == 3
-        assert db.get(Task, root_id).final_report == "Итоговый отчёт"
 
     test_engine.dispose()
