@@ -125,3 +125,100 @@ def test_new_run_resumes_failed_branches_without_duplicating_work():
         ] == ["completed", "failed", "revision_requested"]
 
     test_engine.dispose()
+
+
+
+def test_workflow_retries_only_failed_and_revision_assignments(monkeypatch):
+    import asyncio
+
+    test_engine = create_engine("sqlite://")
+    Base.metadata.create_all(test_engine)
+    TestSession = sessionmaker(bind=test_engine)
+    executed_ids = []
+
+    with TestSession() as db:
+        director = Agent(name="Director", role="director", status="idle")
+        analyst = Agent(name="Analyst", role="analyst", status="idle")
+        secretary = Agent(name="Secretary", role="secretary", status="idle")
+        db.add_all([director, analyst, secretary])
+        db.flush()
+
+        root = Task(
+            title="Основная задача",
+            status="in_progress",
+            priority="normal",
+        )
+        db.add(root)
+        db.flush()
+        assignments = []
+
+        for title, agent, status in (
+            ("Успешная ветка", analyst, "completed"),
+            ("Повтор после ошибки", analyst, "failed"),
+            ("Доработка отчёта", secretary, "revision_requested"),
+        ):
+            child = Task(
+                title=title,
+                parent_task_id=root.id,
+                status="completed" if status == "completed" else "in_progress",
+                priority="normal",
+            )
+            db.add(child)
+            db.flush()
+            assignment = TaskAssignment(
+                task_id=child.id,
+                agent_id=agent.id,
+                assigned_by_agent_id=director.id,
+                status=status,
+                result="Сохранённый результат" if status == "completed" else None,
+            )
+            db.add(assignment)
+            db.flush()
+            assignments.append(assignment)
+
+        db.commit()
+        root_id = root.id
+        completed_id = assignments[0].id
+        retry_ids = {assignments[1].id, assignments[2].id}
+
+        class FakeDirector:
+            async def review_report(self, **kwargs):
+                return {"decision": "approve", "feedback": None}
+
+        async def fake_execute_assignment(assignment_id, db):
+            executed_ids.append(assignment_id)
+            assignment = db.get(TaskAssignment, assignment_id)
+            assignment.status = "submitted"
+            assignment.result = f"Повторный фактический результат {assignment_id}"
+
+        def fake_process_review(
+            assignment, reviewer_agent_id, decision, feedback, db
+        ):
+            assignment.status = "completed"
+            db.get(Task, assignment.task_id).status = "completed"
+
+        async def fake_generate_report(task_id, db):
+            db.get(Task, task_id).final_report = "Итоговый отчёт"
+            db.flush()
+
+        monkeypatch.setattr(main_module, "AIDirector", FakeDirector)
+        monkeypatch.setattr(
+            main_module, "execute_assignment", fake_execute_assignment
+        )
+        monkeypatch.setattr(
+            main_module, "process_assignment_review", fake_process_review
+        )
+        monkeypatch.setattr(
+            main_module, "generate_task_final_report", fake_generate_report
+        )
+
+        result = asyncio.run(main_module.execute_task_workflow(root_id, db))
+
+        assert set(executed_ids) == retry_ids
+        assert completed_id not in executed_ids
+        assert result["task_status"] == "completed"
+        assert result["final_report_status"] == "created"
+        assert db.query(TaskAssignment).count() == 3
+        assert db.get(Task, root_id).final_report == "Итоговый отчёт"
+
+    test_engine.dispose()
