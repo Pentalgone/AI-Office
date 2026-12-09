@@ -191,6 +191,7 @@ def test_workflow_retries_only_failed_and_revision_assignments(monkeypatch):
             assignment = db.get(TaskAssignment, assignment_id)
             assignment.status = "submitted"
             assignment.result = f"Повторный фактический результат {assignment_id}"
+            db.commit()
 
         def fake_process_review(
             assignment, reviewer_agent_id, decision, feedback, db
