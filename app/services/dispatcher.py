@@ -12,6 +12,13 @@ from app.db.models import (
 )
 
 
+def mark_agent_working(db: Session, agent_id: int):
+    """Mark an agent as working immediately after reserving an assignment."""
+    agent = db.query(Agent).filter(Agent.id == agent_id).first()
+    if agent and agent.status != "offline":
+        agent.status = "working"
+
+
 def find_available_agents(
     db: Session,
     skill_code: str,
@@ -149,6 +156,9 @@ def dispatch_task(
     try:
         db.add(new_assignment)
         db.flush()
+
+        # Назначение pending уже резервирует сотрудника.
+        mark_agent_working(db, selected_agent["agent_id"])
 
         # Записываем событие
         event = TaskEvent(
