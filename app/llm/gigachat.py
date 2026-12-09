@@ -1,7 +1,10 @@
 
+import asyncio
 import os
 import time
 import uuid
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import httpx
@@ -16,6 +19,25 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 OAUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
 API_URL = "https://api.giga.chat/v1"
+MAX_CHAT_ATTEMPTS = 4
+BASE_RETRY_DELAY_SECONDS = 2.0
+MAX_RETRY_DELAY_SECONDS = 30.0
+
+
+def _retry_after_seconds(value: str | None) -> float | None:
+    if not value:
+        return None
+
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            return max(0.0, retry_at.timestamp() - time.time())
+        except (TypeError, ValueError, OverflowError):
+            return None
 
 
 class GigaChatError(Exception):
@@ -103,14 +125,40 @@ class GigaChatClient(BaseLLMProvider):
 
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
-                response = await client.post(
-                    f"{API_URL}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
+                for attempt in range(MAX_CHAT_ATTEMPTS):
+                    response = await client.post(
+                        f"{API_URL}/chat/completions",
+                        headers=headers,
+                        json=payload,
+                    )
 
-                response.raise_for_status()
-                result = response.json()
+                    if response.status_code == 429:
+                        if attempt == MAX_CHAT_ATTEMPTS - 1:
+                            raise GigaChatError(
+                                "GigaChat API вернул HTTP 429 после "
+                                f"{MAX_CHAT_ATTEMPTS} попыток."
+                            )
+
+                        retry_after = _retry_after_seconds(
+                            response.headers.get("Retry-After")
+                        )
+                        delay = (
+                            retry_after
+                            if retry_after is not None
+                            else min(
+                                BASE_RETRY_DELAY_SECONDS * (2 ** attempt),
+                                MAX_RETRY_DELAY_SECONDS,
+                            )
+                        )
+                        await asyncio.sleep(delay)
+                        continue
+
+                    response.raise_for_status()
+                    result = response.json()
+                    break
+
+        except GigaChatError:
+            raise
 
         except httpx.HTTPStatusError as error:
             raise GigaChatError(
