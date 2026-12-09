@@ -195,7 +195,9 @@ def test_workflow_retries_only_failed_and_revision_assignments(monkeypatch):
             assignment, reviewer_agent_id, decision, feedback, db
         ):
             assignment.status = "completed"
-            db.get(Task, assignment.task_id).status = "completed"
+            child = db.get(Task, assignment.task_id)
+            child.status = "completed"
+            main_module.recalculate_task_status(db, child.id)
 
         async def fake_generate_report(task_id, db):
             db.get(Task, task_id).final_report = "Итоговый отчёт"
